@@ -513,7 +513,8 @@ public sealed class MinimalSyncTests
         public List<SyncProgress> Saves { get; } = [];
         public SyncProgress? ToLoad { get; set; }
         public void Initialize(string directory) { }
-        public Task<SyncProgress?> LoadAsync(ImportRoute route, int companyId, int initialId, CancellationToken ct) => Task.FromResult(ToLoad);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) =>
+            Task.FromResult(ToLoad is not null && ToLoad.Matches(route, source, cutover) ? ToLoad : null);
         public Task SaveAsync(SyncProgress progress, CancellationToken ct) { Saved = progress; Saves.Add(progress); return Task.CompletedTask; }
     }
 }

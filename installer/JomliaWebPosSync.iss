@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.4"
+  #define AppVersion "1.0.5"
 #endif
 
 [Setup]
@@ -60,12 +60,33 @@ const
   LegacyServiceName = 'IXU';
   ServiceDisplayName = 'IXU JomliaWebPosSync';
   ServiceDescription = 'IXU (INNOVAXD UX SRL). Tecnología para operaciones del mundo real. Servicio de sincronizacion JOMLIA hacia WebPOS.';
+var
+  ServiceWasInstalled: Boolean;
+  ServiceWasRunning: Boolean;
+
+function ExecAndCapture(const FileName, Params, WorkDir: string; out Output: AnsiString; out ResultCode: Integer): Boolean;
+var
+  TempFile: string;
+  Cmd: string;
+begin
+  TempFile := ExpandConstant('{tmp}\ixu-sc-query.txt');
+  DeleteFile(TempFile);
+  Cmd := '/C ""' + FileName + '" ' + Params + ' > "' + TempFile + '" 2>&1"';
+  Result := Exec(ExpandConstant('{cmd}'), Cmd, WorkDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Output := '';
+  if FileExists(TempFile) then
+  begin
+    LoadStringFromFile(TempFile, Output);
+    DeleteFile(TempFile);
+  end;
+end;
 
 procedure RunSc(const Params: string; const Required: Boolean);
 var
   ResultCode: Integer;
+  Output: AnsiString;
 begin
-  if not Exec(ExpandConstant('{sys}\sc.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  if not ExecAndCapture(ExpandConstant('{sys}\sc.exe'), Params, '', Output, ResultCode) then
   begin
     if Required then
     begin
@@ -76,7 +97,7 @@ begin
   end;
   if Required and (ResultCode <> 0) then
   begin
-    MsgBox('sc.exe fallo con codigo ' + IntToStr(ResultCode) + ':' + #13#10 + Params, mbError, MB_OK);
+    MsgBox('sc.exe fallo con codigo ' + IntToStr(ResultCode) + ':' + #13#10 + Params + #13#10 + String(Output), mbError, MB_OK);
     Abort;
   end;
 end;
@@ -88,6 +109,26 @@ begin
   Result := False;
   if Exec(ExpandConstant('{sys}\sc.exe'), 'query ' + Name, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Result := ResultCode = 0;
+end;
+
+function ServiceIsRunning(const Name: string): Boolean;
+var
+  Output: AnsiString;
+  ResultCode: Integer;
+  Text: string;
+begin
+  Result := False;
+  if ExecAndCapture(ExpandConstant('{sys}\sc.exe'), 'query ' + Name, '', Output, ResultCode) and (ResultCode = 0) then
+  begin
+    Text := Uppercase(String(Output));
+    Result := (Pos('RUNNING', Text) > 0) or (Pos('START_PENDING', Text) > 0);
+  end;
+end;
+
+procedure CaptureServiceState();
+begin
+  ServiceWasInstalled := ServiceExists(ServiceName);
+  ServiceWasRunning := ServiceWasInstalled and ServiceIsRunning(ServiceName);
 end;
 
 procedure RemoveLegacyService();
@@ -104,19 +145,20 @@ var
   BinPath: string;
 begin
   RemoveLegacyService();
+  CaptureServiceState();
   BinPath := '"' + ExpandConstant('{app}\JomliaWebPosSync.exe') + '"';
-  if ServiceExists(ServiceName) then
+  if ServiceWasInstalled then
   begin
     RunSc('stop ' + ServiceName, False);
-    RunSc('config ' + ServiceName + ' binPath= ' + BinPath + ' start= auto DisplayName= "' + ServiceDisplayName + '"', True);
+    RunSc('config ' + ServiceName + ' binPath= ' + BinPath + ' DisplayName= "' + ServiceDisplayName + '"', True);
   end
   else
     RunSc('create ' + ServiceName + ' binPath= ' + BinPath + ' start= auto DisplayName= "' + ServiceDisplayName + '"', True);
   RunSc('description ' + ServiceName + ' "' + ServiceDescription + '"', False);
   RunSc('failure ' + ServiceName + ' reset= 60 actions= restart/60000/restart/60000/restart/60000', False);
-  RunSc('start ' + ServiceName, False);
+  if ServiceWasInstalled and ServiceWasRunning then
+    RunSc('start ' + ServiceName, False);
 end;
-
 procedure EnsureEventSource();
 var
   ResultCode: Integer;
@@ -135,6 +177,16 @@ begin
   Exec(ExpandConstant('{sys}\icacls.exe'),
     '"' + DataDirectory + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F /T /C',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  CaptureServiceState();
+  if ServiceWasInstalled then
+    RunSc('stop ' + ServiceName, False);
+  if ServiceExists(LegacyServiceName) then
+    RunSc('stop ' + LegacyServiceName, False);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -1,4 +1,4 @@
-﻿using JomliaWebPosSync.Configuration;
+using JomliaWebPosSync.Configuration;
 using JomliaWebPosSync.Contracts;
 using JomliaWebPosSync.Diagnostics;
 using JomliaWebPosSync.Models;
@@ -30,7 +30,7 @@ public sealed class IncrementalSyncTests
     public async Task Restart_ResumesFromCheckpoint_WithoutRescanningForwardHistory()
     {
         var route = Route();
-        var loaded = SyncProgress.CreateInitial(route, 1, 100) with { NextForwardId = 105, ReconcileCursorId = 100, CompletedIds = [100,101,102,103,104], RetryIds = [] };
+        var loaded = SyncProgress.CreateInitial(route, new SyncSourceIdentity("HOST",3050,"DB.FDB"), new InvoiceCutover(1,100,CutoverDate)) with { NextForwardId = 105, ReconcileCursorId = 100, CompletedIds = [100,101,102,103,104], RetryIds = [] };
         var (worker, state, fb, sql, _, cutover) = Create(progress: loaded);
         // add completed markers to avoid SQL checks if somehow queried
         foreach (int id in loaded.CompletedIds) sql.Imported.Add(new(1,id));
@@ -101,7 +101,7 @@ public sealed class IncrementalSyncTests
     {
         var route = Route();
         // forward already advanced past 102 (e.g. saw 100,101,103 earlier) but 102 became eligible later
-        var loaded = SyncProgress.CreateInitial(route, 1, 100) with { NextForwardId = 104, ReconcileCursorId = 100, CompletedIds = [100,101,103], RetryIds = [] };
+        var loaded = SyncProgress.CreateInitial(route, new SyncSourceIdentity("HOST",3050,"DB.FDB"), new InvoiceCutover(1,100,CutoverDate)) with { NextForwardId = 104, ReconcileCursorId = 100, CompletedIds = [100,101,103], RetryIds = [] };
         var (worker, state, fb, sql, _, _) = Create(progress: loaded);
         foreach (int id in loaded.CompletedIds) sql.Imported.Add(new(1,id));
         fb.Candidates = [new(1,102)]; // now eligible inside reconciliation window [100,104)
@@ -127,7 +127,7 @@ public sealed class IncrementalSyncTests
     public async Task CompletedPayload_NotRecheckedEveryCycle_NoRepeatedAlreadyImportedLog()
     {
         var route = Route();
-        var loaded = SyncProgress.CreateInitial(route, 1, 100) with { NextForwardId = 101, ReconcileCursorId = 100, CompletedIds = [100], RetryIds = [] };
+        var loaded = SyncProgress.CreateInitial(route, new SyncSourceIdentity("HOST",3050,"DB.FDB"), new InvoiceCutover(1,100,CutoverDate)) with { NextForwardId = 101, ReconcileCursorId = 100, CompletedIds = [100], RetryIds = [] };
         var (worker, state, fb, sql, _, _) = Create(progress: loaded);
         // even if SQL would report imported, worker should not process 100 at all because checkpoint marks completed
         fb.Candidates = [];
@@ -156,18 +156,35 @@ public sealed class IncrementalSyncTests
     public async Task Progress_IsBoundToCompanyAndDestination_RouteMismatchStartsFresh()
     {
         var route = Route();
+        var cutover = new InvoiceCutover(1, 100, CutoverDate);
+        var source = new SyncSourceIdentity("HOST", 3050, "DB.FDB");
         var other = route with { Database = "OTHER" };
-        var loaded = SyncProgress.CreateInitial(other, 1, 100) with { NextForwardId = 150, CompletedIds = [120] };
-        var ps = new SyncProgressStore(new Security.PayloadDirectorySecurity());
-        // simulate mismatch via fake store behavior: our FakeProgressStore returns ToLoad as-is; test logic directly
+        var loaded = SyncProgress.CreateInitial(other, source, cutover) with { NextForwardId = 150, CompletedIds = [120] };
+        Assert.False(loaded.Matches(route, source, cutover));
         var fps = new FakeProgressStore { ToLoad = loaded };
-        var (worker, state, _, _, _, _) = Create(progressStore: fps, progress: null);
-        // BuildState in Create used provided progress null; manually verify mismatch handling by loading logic expectation
-        Assert.False(loaded.Matches(route, 1));
-        // actual safe path: SyncProgressStore.LoadAsync returns null on mismatch; emulate
-        var (worker2, state2, _, _, _, _) = Create(progress: null);
-        Assert.Equal(100, state2.Progress.NextForwardId);
-        Assert.Empty(state2.Progress.CompletedIds);
+        var (_, state, _, _, _, _) = Create(progressStore: fps, progress: null);
+        Assert.Equal(100, state.Progress.NextForwardId);
+        Assert.Empty(state.Progress.CompletedIds);
+    }
+
+    [Fact]
+    public async Task Checkpoint_IncompatibleSourceOrCutover_RebuildsFromOutboxWithoutDeletingPending()
+    {
+        var route = Route();
+        var source = new SyncSourceIdentity("HOST", 3050, "DB.FDB");
+        var incompatibleCutover = new InvoiceCutover(1, 90, new DateTime(2025, 1, 1));
+        var loaded = SyncProgress.CreateInitial(route, source, incompatibleCutover) with { NextForwardId = 150, CompletedIds = [120] };
+        var fps = new FakeProgressStore { ToLoad = loaded };
+        var (worker, state, fb, _, store, cutover) = Create(progressStore: fps, progress: null);
+        store.Seed(Payload(100, "E310000000100"));
+        await worker.RecoverFromOutboxAsync(state, cutover, CancellationToken.None);
+        Assert.Equal(100, state.Progress.NextForwardId); // rebuilt from initial, not incompatible checkpoint
+        Assert.Contains(100, state.Progress.RetryIds);
+        Assert.True(store.IsPending(new(1, 100)));
+        fb.Queue(100, "E310000000100");
+        await worker.RunCycleAsync(state, CancellationToken.None);
+        Assert.Contains(100, state.Progress.CompletedIds);
+        Assert.True(store.IsCompleted(new(1, 100)));
     }
 
     [Fact]
@@ -175,7 +192,7 @@ public sealed class IncrementalSyncTests
     {
         var route = Route();
         var completed = Enumerable.Range(100, 20).ToArray();
-        var loaded = SyncProgress.CreateInitial(route, 1, 100) with { NextForwardId = 120, ReconcileCursorId = 100, CompletedIds = completed, RetryIds = [] };
+        var loaded = SyncProgress.CreateInitial(route, new SyncSourceIdentity("HOST",3050,"DB.FDB"), new InvoiceCutover(1,100,CutoverDate)) with { NextForwardId = 120, ReconcileCursorId = 100, CompletedIds = completed, RetryIds = [] };
         var (worker, state, fb, sql, _, _) = Create(progress: loaded, sync: ValidSync(batch:5));
         foreach (int id in completed) sql.Imported.Add(new(1,id));
         fb.Candidates = [];
@@ -202,11 +219,12 @@ public sealed class IncrementalSyncTests
             new InvoiceValidator(fiscal, web), new InvoiceJsonSerializer(), store,
             new RetryPolicy(syncOpt), new SyncDiagnostics(NullLogger<SyncDiagnostics>.Instance, web),
             syncOpt, web, Options.Create(new SqlServerOptions { Server = "TEST", Database = "TEST" }));
+        var source = new SyncSourceIdentity("HOST", 3050, "DB.FDB");
         var worker = new Worker(fb, store, ps, coord,
             new SyncDiagnostics(NullLogger<SyncDiagnostics>.Instance, web),
-            new RetryPolicy(syncOpt), syncOpt, web, NullLogger<Worker>.Instance, new NoopLifetime());
+            new RetryPolicy(syncOpt), syncOpt, web, Options.Create(new FirebirdOptions { Host = source.Host, Port = source.Port, Database = source.Database }), NullLogger<Worker>.Instance, new NoopLifetime());
         var cutover = InvoiceCutover.From(web.Value, syncOpt.Value);
-        var state = progress is not null ? Worker.BuildState(progress, Route(), cutover) : Worker.BuildState(null, Route(), cutover);
+        var state = Worker.BuildState(progress, Route(), source, cutover);
         return (worker, state, fb, sql, store, cutover);
     }
 
@@ -296,7 +314,8 @@ public sealed class IncrementalSyncTests
         public List<SyncProgress> Saves { get; } = [];
         public SyncProgress? ToLoad { get; set; }
         public void Initialize(string directory) { }
-        public Task<SyncProgress?> LoadAsync(ImportRoute route, int companyId, int initialId, CancellationToken ct) => Task.FromResult(ToLoad);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) =>
+            Task.FromResult(ToLoad is not null && ToLoad.Matches(route, source, cutover) ? ToLoad : null);
         public Task SaveAsync(SyncProgress progress, CancellationToken ct) { Saved = progress; Saves.Add(progress); return Task.CompletedTask; }
     }
 

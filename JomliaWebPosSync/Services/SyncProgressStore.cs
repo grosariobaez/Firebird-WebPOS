@@ -22,7 +22,7 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
 
     private string FilePath => Path.Combine(directory ?? throw new InvalidOperationException("Progress store not initialized"), "sync-progress.json");
 
-    public async Task<SyncProgress?> LoadAsync(ImportRoute route, int companyId, int initialId, CancellationToken ct)
+    public async Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct)
     {
         string path = FilePath;
         FileStream file;
@@ -40,8 +40,8 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
                 using var reader = new StreamReader(file, Utf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 string text = await reader.ReadToEndAsync(ct);
                 var progress = JsonSerializer.Deserialize<SyncProgress>(text, InvoiceJsonSerializer.Options);
-                if (progress is null || !progress.Matches(route, companyId)) return null;
-                return Normalize(progress, initialId);
+                if (progress is null || !progress.Matches(route, source, cutover)) return null;
+                return Normalize(progress, cutover.InitialId);
             }
         }
         catch { return null; }

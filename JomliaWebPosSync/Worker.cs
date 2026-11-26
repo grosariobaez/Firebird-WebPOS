@@ -13,7 +13,7 @@ namespace JomliaWebPosSync;
 
 public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, ISyncProgressStore progressStore,
     SyncCoordinator coordinator, SyncDiagnostics diagnostics, RetryPolicy retry, IOptions<SyncOptions> options,
-    IOptions<WebPosOptions> webpos, ILogger<Worker> logger, IHostApplicationLifetime lifetime) : BackgroundService
+    IOptions<WebPosOptions> webpos, IOptions<FirebirdOptions> firebirdOptions, ILogger<Worker> logger, IHostApplicationLifetime lifetime) : BackgroundService
 {
     internal sealed class State
     {
@@ -43,9 +43,13 @@ public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, IS
             progressStore.Initialize(store.DirectoryPath);
             var route = coordinator.CurrentRoute();
             var cutover = InvoiceCutover.From(webpos.Value, o);
-            var loaded = await progressStore.LoadAsync(route, cutover.Company, cutover.InitialId, stoppingToken);
-            state = BuildState(loaded, route, cutover);
+            var source = SyncSourceIdentity.From(firebirdOptions.Value);
+            var loaded = await progressStore.LoadAsync(route, source, cutover, stoppingToken);
+            bool checkpointIncompatible = !File.Exists(Path.Combine(store.DirectoryPath, "sync-progress.json")) ? false : loaded is null;
+            state = BuildState(loaded, route, source, cutover);
             await RecoverFromOutboxAsync(state, cutover, stoppingToken);
+            if (checkpointIncompatible)
+                logger.LogWarning("Checkpoint incompatible or missing for current source/cutover; rebuilding from durable outbox state. No pending payloads are deleted.");
             await PersistAsync(state, stoppingToken);
         }
         catch (Exception e)
@@ -98,9 +102,9 @@ public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, IS
         }
     }
 
-    internal static State BuildState(SyncProgress? loaded, ImportRoute route, InvoiceCutover cutover)
+    internal static State BuildState(SyncProgress? loaded, ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover)
     {
-        var progress = loaded ?? SyncProgress.CreateInitial(route, cutover.Company, cutover.InitialId);
+        var progress = loaded ?? SyncProgress.CreateInitial(route, source, cutover);
         return new State
         {
             Progress = progress,
