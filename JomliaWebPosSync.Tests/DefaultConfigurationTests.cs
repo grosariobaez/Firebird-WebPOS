@@ -96,23 +96,24 @@ public sealed class DefaultConfigurationTests
     }
 
     [Fact]
-    public void NcfExpiry_ReadsFechaVence_NonE32MissingRejected_E32AllowedNull()
+    public void NcfExpiry_ReadsTipoNcfFiscalExpiry_NonE32MissingRejected_E32AllowedNull()
     {
         var provider = new ConfiguredFiscalDataProvider();
         var e32 = new SourceHeader(1, 1, null, new DateTime(2026, 1, 1), "CF", null, null, 0m, 100m, 0m, 0m, "PEN", "E320000000001", null, "FAC", "32", 0m);
         Assert.Null(provider.ResolveNcfExpiry(e32));
 
-        var e31 = e32 with { Ncf = "E310000000004", FechaVence = new DateTime(2026, 12, 4) };
-        Assert.Equal(new DateOnly(2026, 12, 4), provider.ResolveNcfExpiry(e31));
+        var e31 = e32 with { Ncf = "E310000000004", FechaVence = new DateTime(2027, 12, 31) };
+        Assert.Equal(new DateOnly(2027, 12, 31), provider.ResolveNcfExpiry(e31));
 
         var e31Missing = e31 with { FechaVence = null };
         var ex = Assert.Throws<SyncException>(() => provider.ResolveNcfExpiry(e31Missing));
         Assert.Equal("MISSING_NCF_EXPIRY", ex.Code);
+        Assert.Equal("TIPONCF.FECVENCENCF", ex.Field);
     }
 
     private static InvoiceSnapshot Invoice572ObservedPenNull() => new(
         new InvoiceKey(1, 572),
-        new SourceHeader(1, 572, 1, new DateTime(2026, 1, 1), "Cliente", "Dir", "00112900238", 630m, 4130m, 0m, 0m, "PEN", "E310000000004", new DateTime(2026, 12, 4), "FAC", "31", 0m),
+        new SourceHeader(1, 572, 1, new DateTime(2026, 1, 1), "Cliente", "Dir", "00112900238", 630m, 4130m, 0m, 0m, "PEN", "E310000000004", new DateTime(2027, 12, 31), "FAC", "31", 0m),
         [new SourceDetail(1, 572, 1, 457, null, "Detalle", 1m, 3500m, 0m, null, null, 0m, null, "UND")],
         [new SourcePayment(1, 572, 1, "F6", 4130m, "EMI", 0m, 0m, 0m, 0m, 4130m, null)]);
 }

@@ -1,7 +1,7 @@
-/* SOLO LECTURA. JOMLIA Firebird. Sustituir los IDs en QA.
+﻿/* SOLO LECTURA. JOMLIA Firebird. Sustituir los IDs en QA.
    El servicio consulta cabecera/detalle/pagos en una misma transaccion
    read-only SNAPSHOT, sin escribir en Firebird.
-   FAC_FECHAVENCE NO ES sin prueba documental el vencimiento fiscal eNCF.
+   FAC_FECHAVENCE se conserva como dato de FACTURAS; el vencimiento fiscal e-NCF se obtiene de TIPONCF.FECVENCENCF.
 */
 SELECT IDCOMPANIA, IDFACTURA, IDCLIENTE, FAC_FECHA, FAC_NOMBRE,
        FAC_DIRECCION1, FAC_DIRECCION2, FAC_ITBIS, FAC_TOTAL,

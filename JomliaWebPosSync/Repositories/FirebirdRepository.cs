@@ -84,18 +84,18 @@ public sealed class FirebirdRepository(ConnectionFactory connections, IOptions<S
         }, ct);
         SourceHeader? header = null;
         await using (var cmd = Command(c, t, """
-            SELECT IDCOMPANIA,IDFACTURA,IDCLIENTE,FAC_FECHA,FAC_NOMBRE,FAC_DIRECCION1,FAC_DIRECCION2,
-              FAC_ITBIS,FAC_TOTAL,FAC_PAGADO,FAC_DESCUENTO,FAC_STATUS,FAC_NCF,FAC_FECHAVENCE,
-              FAC_TIPO,TIPONCF,FAC_DEVUELTO
-            FROM FACTURAS WHERE IDCOMPANIA=@company AND IDFACTURA=@invoice
+            SELECT F.IDCOMPANIA,F.IDFACTURA,F.IDCLIENTE,F.FAC_FECHA,F.FAC_NOMBRE,F.FAC_DIRECCION1,F.FAC_DIRECCION2,
+              F.FAC_ITBIS,F.FAC_TOTAL,F.FAC_PAGADO,F.FAC_DESCUENTO,F.FAC_STATUS,F.FAC_NCF,T.FECVENCENCF AS NCF_VENCIMIENTO_FISCAL,
+              F.FAC_TIPO,F.TIPONCF,F.FAC_DEVUELTO,T.FIJO,T.IDTIPO
+            FROM FACTURAS F
+            LEFT JOIN TIPONCF T ON T.IDTIPO = F.TIPONCF AND T.IDCOMPANIA = F.IDCOMPANIA
+            WHERE F.IDCOMPANIA=@company AND F.IDFACTURA=@invoice
             """))
         {
             Key(cmd, key);
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct))
-                header = new(Int(r,0),Int(r,1),NInt(r,2),Date(r,3),Text(r,4),Text(r,5),Text(r,6),
-                    Money(r,7),Money(r,8),Money(r,9),Money(r,10),Text(r,11),Text(r,12),Date(r,13),Text(r,14),Text(r,15),Money(r,16));
-            if (await r.ReadAsync(ct)) throw new SyncException("DUPLICATE_HEADER", "FACTURAS");
+            if (await r.ReadAsync(ct)) header = MapHeader(r);
+            if (await r.ReadAsync(ct)) throw new SyncException("AMBIGUOUS_TIPONCF_RELATION", "TIPONCF");
         }
         var details = new List<SourceDetail>();
         await using (var cmd = Command(c, t, """
@@ -131,6 +131,23 @@ public sealed class FirebirdRepository(ConnectionFactory connections, IOptions<S
         }
         await t.CommitAsync(ct);
         return new(key, header, details, payments);
+    }
+
+    internal static SourceHeader MapHeader(DbDataReader r)
+    {
+        // Column contract: F.IDCOMPANIA,F.IDFACTURA,F.IDCLIENTE,F.FAC_FECHA,F.FAC_NOMBRE,F.FAC_DIRECCION1,F.FAC_DIRECCION2,
+        // F.FAC_ITBIS,F.FAC_TOTAL,F.FAC_PAGADO,F.FAC_DESCUENTO,F.FAC_STATUS,F.FAC_NCF,T.FECVENCENCF AS NCF_VENCIMIENTO_FISCAL,
+        // F.FAC_TIPO,F.TIPONCF,F.FAC_DEVUELTO,T.FIJO,T.IDTIPO
+        string? ncf = Text(r, 12);
+        string? tipoNcfFijo = Text(r, 17);
+        int? tiponcfIdTipo = NInt(r, 18);
+        if (NInt(r, 15).HasValue && !tiponcfIdTipo.HasValue)
+            throw new SyncException("NCF_TYPE_RELATION_MISSING", "TIPONCF");
+        if (!string.IsNullOrWhiteSpace(tipoNcfFijo) && !string.IsNullOrWhiteSpace(ncf)
+            && !ncf.StartsWith(tipoNcfFijo.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new SyncException("NCF_TYPE_MISMATCH", "TIPONCF.FIJO");
+        return new(Int(r,0),Int(r,1),NInt(r,2),Date(r,3),Text(r,4),Text(r,5),Text(r,6),
+            Money(r,7),Money(r,8),Money(r,9),Money(r,10),Text(r,11),ncf,Date(r,13),Text(r,14),Text(r,15),Money(r,16));
     }
 
     private static int Int(DbDataReader r, int i) => NInt(r, i) ?? throw new SyncException("MISSING_FIELD", r.GetName(i));

@@ -162,7 +162,7 @@ public sealed class MinimalSyncTests
         Assert.Equal("UND", d572.Um);
         Assert.Equal(4130m, p572.Header.Total);
         Assert.Equal(630m, p572.Header.Itbis);
-        Assert.Equal(new DateOnly(2026, 12, 4), p572.Header.NcfVencimiento);
+        Assert.Equal(new DateOnly(2027, 12, 31), p572.Header.NcfVencimiento); // TIPONCF.FECVENCENCF prevalece
         var pay572 = Assert.Single(p572.Payments);
         Assert.Equal("F6", pay572.Tipo);
         Assert.Equal("04", GetPaymentWebPosType(p572, "F6"));
@@ -171,6 +171,28 @@ public sealed class MinimalSyncTests
         Assert.Equal("00112900238", p572.Header.Ruc);
         Assert.Equal("05", p572.Header.CustomerType);
         CreateValidator().ValidatePayload(p572);
+    }
+
+    [Fact]
+    public void FacFechaVence_DifferentFromTipoNcf_TipoNcfPrevails()
+    {
+        var snapshot = Invoice572() with { Header = Invoice572().Header! with { FechaVence = new DateTime(2027, 12, 31) } };
+        var payload = CreateMapper().Map(snapshot);
+        Assert.Equal(new DateOnly(2027, 12, 31), payload.Header.NcfVencimiento);
+    }
+
+    [Fact]
+    public void FiscalExpiry_E31_568_569_570_FromTipoNcf()
+    {
+        foreach (var (invoice, ncf) in new[] { (568, "E310000000001"), (569, "E310000000002"), (570, "E310000000003") })
+        {
+            var snapshot = new InvoiceSnapshot(new InvoiceKey(1, invoice),
+                new SourceHeader(1, invoice, 1, CutoverDate, "Cliente", "Dir", "00112900238", 18m, 118m, 0m, 0m, "PEN", ncf, new DateTime(2027, 12, 31), "FAC", "31", 0m),
+                [new SourceDetail(1, invoice, 1, 100, null, "Producto", 1m, 100m, 0m, 18m, null, 0m, "1", "UND")],
+                [CreditPayment(invoice, 118m)]);
+            var payload = CreateMapper().Map(snapshot);
+            Assert.Equal(new DateOnly(2027, 12, 31), payload.Header.NcfVencimiento);
+        }
     }
 
     [Fact]
@@ -322,13 +344,15 @@ public sealed class MinimalSyncTests
     }
 
     [Fact]
-    public void NcfVencimiento_FromFacFechaVence_NonE32MissingRejected_E32Allowed()
+    public void NcfVencimiento_FromTipoNcfFecVenceNcf_NonE32MissingRejected_E32Allowed()
     {
         var provider = new ConfiguredFiscalDataProvider();
         var e31 = Invoice572().Header!;
-        Assert.Equal(new DateOnly(2026, 12, 4), provider.ResolveNcfExpiry(e31));
+        Assert.Equal(new DateOnly(2027, 12, 31), provider.ResolveNcfExpiry(e31));
         var e31NoDate = e31 with { FechaVence = null };
-        Assert.Equal("MISSING_NCF_EXPIRY", Assert.Throws<SyncException>(() => provider.ResolveNcfExpiry(e31NoDate)).Code);
+        var ex = Assert.Throws<SyncException>(() => provider.ResolveNcfExpiry(e31NoDate));
+        Assert.Equal("MISSING_NCF_EXPIRY", ex.Code);
+        Assert.Equal("TIPONCF.FECVENCENCF", ex.Field);
         var e32 = e31 with { Ncf = "E320000000001", TipoNcf = "32", FechaVence = null };
         Assert.Null(provider.ResolveNcfExpiry(e32));
     }
@@ -411,13 +435,13 @@ public sealed class MinimalSyncTests
 
     private static InvoiceSnapshot Invoice572() => new(
         new InvoiceKey(1, 572),
-        new SourceHeader(1, 572, 29, CutoverDate, "CLIENTE 572", "CALLE 572", "001-1290023-8", 630m, 4130m, 0m, 0m, "PEN", "E310000000004", new DateTime(2026, 12, 4), "FAC", "31", 0m),
+        new SourceHeader(1, 572, 29, CutoverDate, "CLIENTE 572", "CALLE 572", "001-1290023-8", 630m, 4130m, 0m, 0m, "PEN", "E310000000004", new DateTime(2027, 12, 31), "FAC", "31", 0m),
         [new SourceDetail(1, 572, 1, 457, "R001", "PRODUCTO 572", 1m, 3500m, 0m, null, null, 0m, null, "UND")],
         [CreditPayment(572, 4130m)]);
 
     private static InvoiceSnapshot Invoice571() => new(
         new InvoiceKey(1, 571),
-        new SourceHeader(1, 571, 29, CutoverDate, "CLIENTE 571", "CALLE 571", "00112900238", 79.20m, 519.20m, 0m, 0m, "PEN", "E310000000003", new DateTime(2026, 12, 4), "FAC", "31", 0m),
+        new SourceHeader(1, 571, 29, CutoverDate, "CLIENTE 571", "CALLE 571", "00112900238", 79.20m, 519.20m, 0m, 0m, "PEN", "E310000000003", new DateTime(2027, 12, 31), "FAC", "31", 0m),
         [new SourceDetail(1, 571, 1, 457, "R001", "PRODUCTO 571", 2m, 220m, 0m, null, null, 0m, null, "UND")],
         [CreditPayment(571, 519.20m)]);
 

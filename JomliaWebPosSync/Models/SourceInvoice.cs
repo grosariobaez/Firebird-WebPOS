@@ -6,7 +6,7 @@ public sealed record SourceHeader(
     int IdCompania, int IdFactura, int? IdCliente, DateTime? Fecha, string? Nombre,
     string? Direccion1, string? Direccion2, decimal? Itbis, decimal? Total,
     decimal? Pagado, decimal? Descuento, string? Status, string? Ncf,
-    DateTime? FechaVence, string? Tipo, string? TipoNcf, decimal? Devuelto);
+    DateTime? FechaVence, string? Tipo, string? TipoNcf, decimal? Devuelto); // FechaVence = vencimiento fiscal e-NCF (TIPONCF.FECVENCENCF)
 
 public sealed record SourceDetail(
     int IdCompania, int IdFactura, int Secuencia, int? IdProducto, string? Referencia,

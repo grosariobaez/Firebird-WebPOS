@@ -84,7 +84,7 @@ public static class IxuVerifiedDefaults
             new("Cliente desde FACTURAS", "FAC_NOMBRE/FAC_DIRECCION1/FAC_DIRECCION2(normalizado)", "Derivación automática; sin mapeo manual por cliente", "Sí"),
             new("DFC_ITBIS NULL/vacío/espacios", "tax=1 (18%)", "Regla verificada IXU 1.0.4; no convierte códigos desconocidos no vacíos", "Sí"),
             new("MEDIDA UND/SERV", "UND->ItemClass 0,UM UND; SERV no confirmado (error específico)", "DET_FACTURA.MEDIDA Trim+mayúsculas; sin diccionarios configurables", "Parcial"),
-            new("ncfVencimiento", "desde FACTURAS.FAC_FECHAVENCE (ISO yyyy-MM-dd)", "Lectura directa; E31/E44/E45/E46 requieren valor, E32 permite NULL", "Sí"),
+            new("ncfVencimiento", "desde TIPONCF.FECVENCENCF (ISO yyyy-MM-dd)", "Lectura Firebird por relación FACTURAS.TIPONCF/IDCOMPANIA -> TIPONCF.IDTIPO/IDCOMPANIA; E31/E44/E45/E46 requieren valor, E32 permite NULL", "Sí"),
         ];
     }
 

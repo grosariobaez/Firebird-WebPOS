@@ -17,7 +17,7 @@ public sealed class ConfiguredFiscalDataProvider : IFiscalDataProvider
         if (header.FechaVence is null)
         {
             if (isE32) return null;
-            throw new SyncException("MISSING_NCF_EXPIRY", "FAC_FECHAVENCE");
+            throw new SyncException("MISSING_NCF_EXPIRY", "TIPONCF.FECVENCENCF");
         }
         return DateOnly.FromDateTime(header.FechaVence.Value);
     }
