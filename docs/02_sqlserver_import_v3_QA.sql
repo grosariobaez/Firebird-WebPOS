@@ -122,8 +122,8 @@ BEGIN
     SET @Nombre = N'Consumidor Final';
   IF LEFT(@DocNumber,3) <> N'E32' AND @CustomerType = N'07'
     THROW 51112,'Tipo de comprobante requiere identificacion del comprador.',1;
-  IF @TaxMode IS NULL OR @TaxMode <> 0
-    THROW 51113,'V6 exige configurar TaxMode=0 para este flujo (precios sin ITBIS).',1;
+  IF @TaxMode IS NULL OR @TaxMode NOT IN (0,1)
+    THROW 51113,'TaxMode debe ser 0 (exclusivo) o 1 (incluido).',1;
   IF @OperMode NOT IN (N'01',N'02',N'03',N'04',N'05',N'06')
     THROW 51114,'OperMode no admitido por WebPOS V6.',1;
   IF @Currency NOT IN (N'DOP',N'USD',N'EUR')
@@ -212,9 +212,9 @@ BEGIN
   SELECT @TotalBase = CONVERT(decimal(18,2),ISNULL(SUM(
     ROUND(CONVERT(decimal(25,4),cantidad)*precio-descuento,2)
   ),0)) FROM @Detalle;
-  -- TaxMode 0: precio NETO de ITBIS. No tratar precios inclusivos como exclusivos.
-  IF @TotalBase + @Itbis <> @Total
-    THROW 51125,'Descuadre: SUM(qty*price-damt)+FAC_ITBIS <> FAC_TOTAL (TaxMode=0).',1;
+  -- For inclusive prices, WebPOS interprets taxMode without IXU fiscal recalculation.
+  IF @TaxMode = 0 AND @TotalBase + @Itbis <> @Total
+    THROW 51125,'Descuadre: base + ITBIS <> total (TaxMode=0).',1;
 
   IF EXISTS (
     SELECT 1 FROM OPENJSON(@Payload,'$.payments') WITH (
@@ -334,7 +334,7 @@ BEGIN
     VALUES
       (1,@CompanyLicCod,@BranchCod,@PosCod,@DocType,@DocNumber,
        CONVERT(nvarchar(20),@IdFactura),@FechaVenc,@Fecha,@Nombre,COALESCE(@RUC,N''),
-       @CustomerType,@Direccion,@Email,@Currency,@CurrencyRate,0,@OperMode,
+       @CustomerType,@Direccion,@Email,@Currency,@CurrencyRate,@TaxMode,@OperMode,
        @PaymentType,@Tip,@SubtotalExento,@SubtotalGravado,@SubtotalNet,@Itbis,@Total);
     -- procDate, qrL1, qrL2, qrCode: reservados a procesos de WebPOS; no sobrescribir.
 
