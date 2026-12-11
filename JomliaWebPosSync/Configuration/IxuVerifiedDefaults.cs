@@ -38,6 +38,8 @@ public static class IxuVerifiedDefaults
         changed |= SetIntIfMissing(retry, "MaxRetryDelaySeconds", 300);
 
         var fiscal = Section(root, "FiscalMappings");
+        if (fiscal["PricesExcludeItbisConfirmed"] is null) { fiscal["PricesExcludeItbisConfirmed"] = true; changed = true; }
+        if (fiscal["AllowedHeaderStatuses"] is null) { fiscal["AllowedHeaderStatuses"] = new JsonArray(JsonValue.Create("PEN")); changed = true; }
         if (fiscal["AllowedNcfPrefixes"] is not JsonArray prefixes || prefixes.Count == 0)
         {
             fiscal["AllowedNcfPrefixes"] = new JsonArray(VerifiedAllowedNcfPrefixes.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());

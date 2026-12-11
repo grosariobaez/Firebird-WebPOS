@@ -7,8 +7,33 @@ internal static class PaymentConsistency
 {
     private static readonly string[] ComponentNames = ["Efectivo", "TarjetaMonto", "Transferencia", "ChequeMonto", "Credito"];
 
+    // Source EFE is a single cash payment with FAC_PAGADO representing cash received,
+    // possibly greater than FAC_TOTAL due to change. Normalize only this verified case.
+    public static bool IsVerifiedSingleCash(InvoiceSnapshot snapshot)
+    {
+        var h = snapshot.Header;
+        if (h?.Total is not > 0m || h.Pagado is null || h.Pagado < h.Total || snapshot.Payments.Count != 1)
+            return false;
+        var p = snapshot.Payments[0];
+        if (!string.Equals(p.Tipo, "EFE", StringComparison.Ordinal) ||
+            !string.Equals(p.Status, "EMI", StringComparison.OrdinalIgnoreCase) ||
+            (p.Monto != 0m && p.Monto != h.Total))
+            return false;
+        return (p.Efectivo is null or 0m) && (p.TarjetaMonto is null or 0m) &&
+            (p.Transferencia is null or 0m) && (p.ChequeMonto is null or 0m) &&
+            (p.Credito is null or 0m);
+    }
+
+    public static decimal AppliedAmount(InvoiceSnapshot snapshot, SourcePayment payment)
+    {
+        if (IsVerifiedSingleCash(snapshot) && snapshot.Payments[0].Secuencia == payment.Secuencia)
+            return snapshot.Header!.Total!.Value;
+        return payment.Monto ?? throw new SyncException("MISSING_FIELD", "FPA_MONTO");
+    }
+
     public static void Validate(InvoiceSnapshot snapshot)
     {
+        if (IsVerifiedSingleCash(snapshot)) return;
         decimal paid = 0;
         foreach (var payment in snapshot.Payments)
         {

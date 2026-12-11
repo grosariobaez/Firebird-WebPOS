@@ -10,6 +10,7 @@ public sealed class InvoiceMapper(IOptions<FiscalMappingsOptions> options, IFisc
     public InvoicePayload Map(InvoiceSnapshot source)
     {
         var m = options.Value;
+        int taxMode = m.PricesExcludeItbisConfirmed ? 0 : 1;
         var h = source.Header ?? throw new SyncException("MISSING_HEADER", "FACTURAS");
         string ncf = h.Ncf ?? throw new SyncException("MISSING_FIELD", "FAC_NCF");
         var customer = CustomerIdentity.Resolve(h);
@@ -24,7 +25,8 @@ public sealed class InvoiceMapper(IOptions<FiscalMappingsOptions> options, IFisc
             decimal price = Amount(d.Precio, "DFC_PRECIO");
             decimal discount = d.Descuento ?? 0m;
             int tax = FiscalItbis.ResolveTax(d.TaxCode); // NULL/vacío/espacios -> 1 (18%); desconocido no vacío -> error
-            decimal lineItbis = d.Itbis ?? FiscalItbis.LineAmount(tax, quantity, price, discount);
+            // Do not invent a tax amount in tax-inclusive mode if JOMLIA did not supply it.
+            decimal lineItbis = d.Itbis ?? (taxMode == 0 ? FiscalItbis.LineAmount(tax, quantity, price, discount) : 0m);
             var (itemClass, um) = ResolveMeasure(d.Medida);
             return new PayloadDetail(
                 d.Secuencia, d.IdProducto ?? throw new SyncException("MISSING_FIELD", "IDPRODUCTO"),
@@ -37,12 +39,12 @@ public sealed class InvoiceMapper(IOptions<FiscalMappingsOptions> options, IFisc
         {
             string type = p.Tipo ?? throw new SyncException("MISSING_FIELD", "FPA_TIPO");
             var (_, description) = MapPaymentType(type, ncf);
-            return new PayloadPayment(p.Secuencia, type, Amount(p.Monto, "FPA_MONTO"), p.Status!, description);
+            return new PayloadPayment(p.Secuencia, type, PaymentConsistency.AppliedAmount(source, p), p.Status!, description);
         }).ToArray();
 
         return new(h.IdCompania, h.IdFactura, new("F", ncf,
             h.Fecha ?? throw new SyncException("MISSING_FIELD", "FAC_FECHA"), expiry,
-            customer.Nombre, customer.Ruc, customer.Direccion, customer.CustomerType, 0,
+            customer.Nombre, customer.Ruc, customer.Direccion, customer.CustomerType, taxMode,
             m.OperMode, m.Currency, m.CurrencyRate, m.PaymentType, 0,
             Amount(h.Total, "FAC_TOTAL"), Amount(h.Itbis, "FAC_ITBIS"), h.Devuelto ?? 0m), details, payments);
     }
@@ -55,6 +57,8 @@ public sealed class InvoiceMapper(IOptions<FiscalMappingsOptions> options, IFisc
     {
         if (string.Equals(type, "F6", StringComparison.Ordinal))
             return ("04", "Credito");
+        if (string.Equals(type, "EFE", StringComparison.Ordinal))
+            return ("01", "Efectivo");
         throw new SyncException("PAYMENT_RULE_UNCONFIRMED", "FPA_TIPO");
     }
 

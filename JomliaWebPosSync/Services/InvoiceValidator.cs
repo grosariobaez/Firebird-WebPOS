@@ -18,7 +18,7 @@ public sealed partial class InvoiceValidator(IOptions<FiscalMappingsOptions> fis
         var h = s.Header ?? throw new SyncException("MISSING_HEADER", "FACTURAS");
         if (string.Equals(h.Status, "ANU", StringComparison.OrdinalIgnoreCase))
             throw new SyncException("SOURCE_INVOICE_CANCELLED", "FAC_STATUS");
-        Check(string.Equals(h.Status, "PEN", StringComparison.OrdinalIgnoreCase), "UNCONFIRMED_STATUS", "FAC_STATUS");
+        Check(fiscal.Value.AllowedHeaderStatuses.Any(x => string.Equals(h.Status, x, StringComparison.OrdinalIgnoreCase)), "UNCONFIRMED_STATUS", "FAC_STATUS");
         Check(s.Key.IdCompania >= 0 && s.Key.IdFactura >= 0 && s.Key.IdCompania == webpos.Value.SourceCompanyId, "SOURCE_IDENTITY", "IDCOMPANIA");
         Check(h.IdCompania == s.Key.IdCompania && h.IdFactura == s.Key.IdFactura, "SOURCE_IDENTITY", "FACTURAS");
         Check(s.Details.Count > 0, "MISSING_DETAILS", "DET_FACTURA");
@@ -32,7 +32,8 @@ public sealed partial class InvoiceValidator(IOptions<FiscalMappingsOptions> fis
         Check(s.Payments.Select(p => p.Secuencia).Distinct().Count() == s.Payments.Count, "DUPLICATE_SEQUENCE", "FORMAS_PAGO");
         var total = h.Total ?? throw new SyncException("MISSING_FIELD", "FAC_TOTAL");
         Check(s.Payments.All(p => p.Monto.HasValue), "MISSING_FIELD", "FPA_MONTO");
-        Check(s.Payments.Sum(p => p.Monto ?? 0m) == total, "PAYMENT_TOTAL_MISMATCH", "FPA_MONTO/FAC_TOTAL");
+        Check(PaymentConsistency.IsVerifiedSingleCash(s) || s.Payments.Sum(p => p.Monto ?? 0m) == total,
+            "PAYMENT_TOTAL_MISMATCH", "FPA_MONTO/FAC_TOTAL");
         PaymentConsistency.Validate(s);
         Check(h.Descuento is >= 0, "INVALID_AMOUNT", "FAC_DESCUENTO");
         if (h.Descuento != 0)
@@ -66,7 +67,7 @@ public sealed partial class InvoiceValidator(IOptions<FiscalMappingsOptions> fis
         else Check(h.Ncf.StartsWith("E32", StringComparison.Ordinal), "CUSTOMER_TYPE_REQUIRES_E32", "customerType");
         if (h.CustomerType == "04") Check(h.Ruc is { Length: 9 } && Digits().IsMatch(h.Ruc), "INVALID_IDENTIFICATION_FORMAT", "ruc");
         if (h.CustomerType == "05") Check(h.Ruc is { Length: 11 } && Digits().IsMatch(h.Ruc), "INVALID_IDENTIFICATION_FORMAT", "ruc");
-        Check(h.TaxMode == 0, "TAX_MODE_DISABLED", "taxMode");
+        Check(h.TaxMode is 0 or 1, "TAX_MODE_DISABLED", "taxMode");
         Check(h.OperMode is "01" or "02" or "03" or "04" or "05" or "06", "UNKNOWN_FISCAL_CODE", "operMode");
         Check(h.Currency is "DOP" or "USD" or "EUR", "UNKNOWN_FISCAL_CODE", "currency");
         Number(h.CurrencyRate, 3, 4, "currencyRate");
@@ -93,7 +94,8 @@ public sealed partial class InvoiceValidator(IOptions<FiscalMappingsOptions> fis
             Check(net >= 0, "INVALID_LINE_BASE", "cantidad/precio/descuento");
             Check((d.Precio != 0 && d.Descuento != Round(gross)) || d.Tax == 4, "ZERO_LINE_REQUIRES_NONBILLABLE", "tax");
             Check(d.Tax != 4 || net == 0, "NONBILLABLE_AMOUNT_UNCONFIRMED", "tax");
-            Check(d.Itbis == Round(net * FiscalMappingsOptions.RequiredItbisRate(d.Tax) / 100m), "LINE_ITBIS_MISMATCH", "DFC_ITBIS");
+            if (h.TaxMode == 0)
+                Check(d.Itbis == Round(net * FiscalMappingsOptions.RequiredItbisRate(d.Tax) / 100m), "LINE_ITBIS_MISMATCH", "DFC_ITBIS");
             baseTotal = checked(baseTotal + net); taxTotal = checked(taxTotal + d.Itbis);
         }
         foreach (var pay in p.Payments)
@@ -102,8 +104,11 @@ public sealed partial class InvoiceValidator(IOptions<FiscalMappingsOptions> fis
             Length(pay.Tipo, 3, "tipo"); Length(pay.Descripcion, 20, "descripcion.pago");
             Number(pay.Monto, 14, 2, "monto"); paymentTotal = checked(paymentTotal + pay.Monto);
         }
-        Check(taxTotal == h.Itbis, "HEADER_ITBIS_MISMATCH", "FAC_ITBIS");
-        Check(baseTotal + h.Itbis == h.Total, "TOTAL_MISMATCH", "FAC_TOTAL");
+        if (h.TaxMode == 0)
+        {
+            Check(taxTotal == h.Itbis, "HEADER_ITBIS_MISMATCH", "FAC_ITBIS");
+            Check(baseTotal + h.Itbis == h.Total, "TOTAL_MISMATCH", "FAC_TOTAL");
+        }
         Check(paymentTotal == h.Total, "PAYMENT_TOTAL_MISMATCH", "FPA_MONTO");
     }
 

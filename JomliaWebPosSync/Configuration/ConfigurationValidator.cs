@@ -35,6 +35,8 @@ public sealed class ConfigurationValidator(
         Require(Text(w.CompanyLicCod, 10) && Text(w.BranchCod, 4) && Text(w.PosCod, 3), "WebPos license/branch/POS required (max 10/4/3 per V6)");
         Require(!w.AllowMonetaryLineDiscount || m.MonetaryLineDiscountConfirmed, "Discount permission requires fiscal confirmation");
         Require(m.AllowedNcfPrefixes.Length > 0 && m.AllowedNcfPrefixes.All(p => p is "E31" or "E32" or "E44" or "E45" or "E46"), "FiscalMappings:AllowedNcfPrefixes invalid");
+        Require(m.AllowedHeaderStatuses is { Length: > 0 } && m.AllowedHeaderStatuses.All(x => x is "PEN" or "EMI"),
+            "FiscalMappings:AllowedHeaderStatuses may only contain PEN or EMI");
         foreach (var rate in m.ItbisRatesByTaxCode)
         {
             if (!int.TryParse(rate.Key, NumberStyles.None, CultureInfo.InvariantCulture, out int tax) || tax is < 0 or > 4)

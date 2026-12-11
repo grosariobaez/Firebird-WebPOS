@@ -10,6 +10,8 @@ public sealed class FiscalMappingsOptions
         _ => throw new ArgumentOutOfRangeException(nameof(tax))
     };
 
+    public bool PricesExcludeItbisConfirmed { get; set; } = true;
+    public string[] AllowedHeaderStatuses { get; set; } = ["PEN"];
     public bool MonetaryLineDiscountConfirmed { get; set; }
     public bool HeaderDiscountEqualsLineSumConfirmed { get; set; }
     public Dictionary<string, decimal> ItbisRatesByTaxCode { get; set; } = new(StringComparer.Ordinal);
