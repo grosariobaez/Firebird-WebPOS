@@ -1,6 +1,22 @@
 namespace JomliaWebPosSync.Models;
 
-public readonly record struct InvoiceKey(int IdCompania, int IdFactura);
+public static class FiscalDocumentType
+{
+    public const string Invoice = "F";
+    public const string CreditNote = "C";
+}
+
+public readonly record struct DocumentKey(string DocType, int IdCompania, int IdDocumento)
+{
+    public static DocumentKey Invoice(int idCompania, int idFactura) => new(FiscalDocumentType.Invoice, idCompania, idFactura);
+    public static DocumentKey CreditNote(int idCompania, int idNota) => new(FiscalDocumentType.CreditNote, idCompania, idNota);
+    public override string ToString() => $"{DocType}:{IdCompania}:{IdDocumento}";
+}
+
+public readonly record struct InvoiceKey(int IdCompania, int IdFactura)
+{
+    public DocumentKey ToDocumentKey(string docType = FiscalDocumentType.Invoice) => new(docType, IdCompania, IdFactura);
+}
 
 public sealed record SourceHeader(
     int IdCompania, int IdFactura, int? IdCliente, DateTime? Fecha, string? Nombre,
@@ -19,4 +35,15 @@ public sealed record SourcePayment(
     decimal? Credito, string? Banco);
 
 public sealed record InvoiceSnapshot(InvoiceKey Key, SourceHeader? Header,
+    IReadOnlyList<SourceDetail> Details, IReadOnlyList<SourcePayment> Payments);
+
+public sealed record SourceCreditNoteReference(string? Ncf, DateTime? Fecha);
+
+public sealed record SourceCreditNoteHeader(
+    int IdCompania, int IdNota, DateTime? Fecha, string? Status, string? Ncf,
+    DateTime? NcfVencimiento, string? TipoNcf, decimal? Total, decimal? Itbis,
+    string? Nombre, string? Direccion1, string? Direccion2, string? RncCedula,
+    string? CodigoModificacion, SourceCreditNoteReference? ReferenciaOriginal);
+
+public sealed record CreditNoteSnapshot(DocumentKey Key, SourceCreditNoteHeader? Header,
     IReadOnlyList<SourceDetail> Details, IReadOnlyList<SourcePayment> Payments);

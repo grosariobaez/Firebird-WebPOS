@@ -1,5 +1,5 @@
-#ifndef AppVersion
-  #define AppVersion "1.0.5"
+﻿#ifndef AppVersion
+  #define AppVersion "1.0.7"
 #endif
 
 [Setup]
@@ -10,7 +10,7 @@ AppVerName=IXU {#AppVersion} - INNOVAXD UX SRL
 AppPublisher=INNOVAXD UX SRL
 AppPublisherURL=https://innovaxd.ca/es/
 AppCopyright=INNOVAXD UX SRL
-AppComments=IXU. Inteligencia · Ejecución · Utilidad. Tecnología para operaciones del mundo real.
+AppComments=IXU. Inteligencia Â· EjecuciÃ³n Â· Utilidad. TecnologÃ­a para operaciones del mundo real.
 DefaultDirName={autopf}\JomliaWebPosSync
 DefaultGroupName=IXU
 DisableProgramGroupPage=yes
@@ -47,9 +47,9 @@ Source: "..\JomliaWebPosSync\CONFIGURATION.md"; DestDir: "{app}\Docs"; DestName:
 
 [Icons]
 Name: "{group}\IXU Configurador"; Filename: "{app}\Configurator\JomliaWebPosSync.Configurator.exe"; WorkingDir: "{app}"; Comment: "IXU - INNOVAXD UX SRL"
-Name: "{group}\Documentación de instalación"; Filename: "{app}\Docs\PRODUCTION_INSTALLATION.md"
+Name: "{group}\DocumentaciÃ³n de instalaciÃ³n"; Filename: "{app}\Docs\PRODUCTION_INSTALLATION.md"
 Name: "{group}\Desinstalar IXU JomliaWebPosSync"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\IXU Configurador"; Filename: "{app}\Configurator\JomliaWebPosSync.Configurator.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "IXU - Tecnología para operaciones del mundo real"
+Name: "{autodesktop}\IXU Configurador"; Filename: "{app}\Configurator\JomliaWebPosSync.Configurator.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "IXU - TecnologÃ­a para operaciones del mundo real"
 
 [Run]
 Filename: "{app}\Configurator\JomliaWebPosSync.Configurator.exe"; Description: "Abrir configurador IXU"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent runascurrentuser
@@ -59,7 +59,7 @@ const
   ServiceName = 'JomliaWebPosSync';
   LegacyServiceName = 'IXU';
   ServiceDisplayName = 'IXU JomliaWebPosSync';
-  ServiceDescription = 'IXU (INNOVAXD UX SRL). Tecnología para operaciones del mundo real. Servicio de sincronizacion JOMLIA hacia WebPOS.';
+  ServiceDescription = 'IXU (INNOVAXD UX SRL). TecnologÃ­a para operaciones del mundo real. Servicio de sincronizacion JOMLIA hacia WebPOS.';
 var
   ServiceWasInstalled: Boolean;
   ServiceWasRunning: Boolean;

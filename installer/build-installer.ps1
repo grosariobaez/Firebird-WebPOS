@@ -1,4 +1,4 @@
-param([string]$Version = "1.0.5")
+﻿param([string]$Version = "1.0.7")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -15,15 +15,15 @@ foreach ($path in @($publishDir, $configuratorPublishDir)) {
 New-Item -ItemType Directory -Force -Path $publishDir, $configuratorPublishDir, $outputDir | Out-Null
 
 dotnet publish $serviceProject -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o $publishDir
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish del servicio falló con código $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish del servicio fallÃ³ con cÃ³digo $LASTEXITCODE" }
 
 dotnet publish $configuratorProject -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o $configuratorPublishDir
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish del configurador falló con código $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish del configurador fallÃ³ con cÃ³digo $LASTEXITCODE" }
 
 Get-ChildItem -LiteralPath $configuratorPublishDir -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue | Remove-Item -Force
 $configuratorAppSettings = Get-ChildItem -LiteralPath $configuratorPublishDir -Recurse -File -Filter 'appsettings*.json' -ErrorAction SilentlyContinue
 if ($configuratorAppSettings) {
-    throw "Empaquetado inválido: el configurador no debe incluir appsettings.json."
+    throw "Empaquetado invÃ¡lido: el configurador no debe incluir appsettings.json."
 }
 
 $iscc = $env:JOMLIA_INSTALLER_ISCC
@@ -38,10 +38,11 @@ if ([string]::IsNullOrWhiteSpace($iscc)) {
     }
 }
 if ([string]::IsNullOrWhiteSpace($iscc) -or -not (Test-Path -LiteralPath $iscc)) {
-    throw "No se encontró ISCC.exe. Defina JOMLIA_INSTALLER_ISCC o instale Inno Setup 6."
+    throw "No se encontrÃ³ ISCC.exe. Defina JOMLIA_INSTALLER_ISCC o instale Inno Setup 6."
 }
 
 & $iscc "/DAppVersion=$Version" $iss
-if ($LASTEXITCODE -ne 0) { throw "ISCC falló con código $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "ISCC fallÃ³ con cÃ³digo $LASTEXITCODE" }
 
 Get-ChildItem -LiteralPath $outputDir -File | Where-Object { $_.Extension -eq ".exe" } | ForEach-Object { $_.FullName }
+

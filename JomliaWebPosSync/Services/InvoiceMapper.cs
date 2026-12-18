@@ -46,7 +46,7 @@ public sealed class InvoiceMapper(IOptions<FiscalMappingsOptions> options, IFisc
             h.Fecha ?? throw new SyncException("MISSING_FIELD", "FAC_FECHA"), expiry,
             customer.Nombre, customer.Ruc, customer.Direccion, customer.CustomerType, taxMode,
             m.OperMode, m.Currency, m.CurrencyRate, m.PaymentType, 0,
-            Amount(h.Total, "FAC_TOTAL"), Amount(h.Itbis, "FAC_ITBIS"), h.Devuelto ?? 0m), details, payments);
+            Amount(h.Total, "FAC_TOTAL"), Amount(h.Itbis, "FAC_ITBIS"), m.IgnoreFacDevuelto ? 0m : h.Devuelto ?? 0m), details, payments);
     }
 
     public IReadOnlyList<PaymentExpectation> GetPaymentExpectations(InvoicePayload payload) =>

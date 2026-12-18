@@ -28,6 +28,7 @@ public static class IxuVerifiedDefaults
 
         var sync = Section(root, "Sync");
         if (sync["Enabled"] is null) { sync["Enabled"] = false; changed = true; }
+        if (sync["CreditNotesEnabled"] is null) { sync["CreditNotesEnabled"] = false; changed = true; }
         changed |= SetIntIfMissing(sync, "PollIntervalSeconds", 3);
         changed |= SetIntIfMissing(sync, "BatchSize", 10);
         changed |= SetIntIfMissing(sync, "MaxInvoiceRows", 10000);

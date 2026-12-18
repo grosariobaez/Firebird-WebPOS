@@ -37,6 +37,7 @@ No se escribe en Firebird. No se insertan registros directamente en Header, Deta
 - `WebPos:InitialInvoiceIdByCompany[SourceCompanyId]`: **IDFACTURA mínimo a sincronizar (inclusive)** (`IDFACTURA >= valor`). No describir como "última factura procesada".
 - `Sync:PayloadDirectory`: carpeta dedicada local NTFS, preservada entre reinicios/actualizaciones.
 - `Sync:Enabled`: permanece `false` al instalar; habilitar solo con activación explícita.
+- `FiscalMappings:IgnoreFacDevuelto`: con `true`, el payload de facturas envía `devuelto=0` e ignora `FACTURAS.FAC_DEVUELTO` (cambio de efectivo de JOMLIA) para evitar `RETURNS_OR_TIPS_DISABLED`. El valor predeterminado `false` conserva el comportamiento anterior. Reiniciar el servicio para aplicar el cambio.
 
 No utilizar valores de QA como predeterminados de producción. Las opciones se fijan durante el arranque; reiniciar para aplicar cambios.
 

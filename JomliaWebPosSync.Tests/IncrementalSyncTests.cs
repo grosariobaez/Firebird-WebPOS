@@ -1,4 +1,4 @@
-using JomliaWebPosSync.Configuration;
+﻿using JomliaWebPosSync.Configuration;
 using JomliaWebPosSync.Contracts;
 using JomliaWebPosSync.Diagnostics;
 using JomliaWebPosSync.Models;
@@ -147,7 +147,7 @@ public sealed class IncrementalSyncTests
         await worker.RunCycleAsync(state, CancellationToken.None);
         Assert.False(store.IsPending(new(1,100)));
         Assert.True(store.IsCompleted(new(1,100)));
-        var completed = await store.LoadAsync(new(1,100), CancellationToken.None);
+        var completed = await store.LoadAsync(new InvoiceKey(1,100), CancellationToken.None);
         Assert.NotNull(completed);
         Assert.Equal("E310000000100", completed!.Ncf);
     }
@@ -287,39 +287,43 @@ public sealed class IncrementalSyncTests
 
     private sealed class FakeStore : IPayloadStore
     {
-        private readonly Dictionary<InvoiceKey, StoredPayload> pending = [];
-        private readonly Dictionary<InvoiceKey, StoredPayload> completed = [];
+        private readonly Dictionary<DocumentKey, StoredPayload> pending = [];
+        private readonly Dictionary<DocumentKey, StoredPayload> completed = [];
         public List<StoredPayload> Saves { get; } = [];
         public string DirectoryPath => "C:\\TEST\\JomliaWebPosSync";
         public void Initialize() { }
-        public IEnumerable<InvoiceKey> EnumeratePendingKeys() => pending.Keys.OrderBy(k=>k.IdFactura).ToArray();
-        public IEnumerable<InvoiceKey> EnumerateCompletedKeys() => completed.Keys.OrderBy(k=>k.IdFactura).ToArray();
-        public Task<StoredPayload?> LoadAsync(InvoiceKey key, CancellationToken ct)
+        public IEnumerable<InvoiceKey> EnumeratePendingKeys() => EnumeratePendingDocumentKeys().Select(k=>new InvoiceKey(k.IdCompania,k.IdDocumento));
+        public IEnumerable<InvoiceKey> EnumerateCompletedKeys() => EnumerateCompletedDocumentKeys().Select(k=>new InvoiceKey(k.IdCompania,k.IdDocumento));
+        public IEnumerable<DocumentKey> EnumeratePendingDocumentKeys(string docType = FiscalDocumentType.Invoice) => pending.Keys.Where(k=>k.DocType==docType).OrderBy(k=>k.IdDocumento).ToArray();
+        public IEnumerable<DocumentKey> EnumerateCompletedDocumentKeys(string docType = FiscalDocumentType.Invoice) => completed.Keys.Where(k=>k.DocType==docType).OrderBy(k=>k.IdDocumento).ToArray();
+        public Task<StoredPayload?> LoadAsync(InvoiceKey key, CancellationToken ct) => LoadAsync(key.ToDocumentKey(), ct);
+        public Task<StoredPayload?> LoadAsync(DocumentKey key, CancellationToken ct)
         {
             if (pending.TryGetValue(key, out var p)) return Task.FromResult<StoredPayload?>(p);
             if (completed.TryGetValue(key, out var c)) return Task.FromResult<StoredPayload?>(c);
             return Task.FromResult<StoredPayload?>(null);
         }
-        public Task<StoredPayload> SaveIfAbsentAsync(StoredPayload payload, CancellationToken ct) { Saves.Add(payload); if (!completed.ContainsKey(payload.Key)) pending[payload.Key] = payload; return Task.FromResult(pending.TryGetValue(payload.Key, out var p) ? p : completed[payload.Key]); }
-        public Task MarkCompletedAsync(InvoiceKey key, CancellationToken ct) { if (pending.Remove(key, out var p)) completed[key] = p; return Task.CompletedTask; }
-        public void Seed(StoredPayload payload) => pending[payload.Key] = payload;
-        public void SeedCompleted(StoredPayload payload) => completed[payload.Key] = payload;
-        public bool IsCompleted(InvoiceKey key) => completed.ContainsKey(key);
-        public bool IsPending(InvoiceKey key) => pending.ContainsKey(key);
+        public Task<StoredPayload> SaveIfAbsentAsync(StoredPayload payload, CancellationToken ct) { Saves.Add(payload); var dk=payload.DocumentKey; if (!completed.ContainsKey(dk)) pending[dk] = payload; return Task.FromResult(pending.TryGetValue(dk, out var p) ? p : completed[dk]); }
+        public Task MarkCompletedAsync(InvoiceKey key, CancellationToken ct) => MarkCompletedAsync(key.ToDocumentKey(), ct);
+        public Task MarkCompletedAsync(DocumentKey key, CancellationToken ct) { if (pending.Remove(key, out var p)) completed[key] = p; return Task.CompletedTask; }
+        public void Seed(StoredPayload payload) => pending[payload.DocumentKey] = payload;
+        public void SeedCompleted(StoredPayload payload) => completed[payload.DocumentKey] = payload;
+        public bool IsCompleted(InvoiceKey key) => completed.ContainsKey(key.ToDocumentKey());
+        public bool IsPending(InvoiceKey key) => pending.ContainsKey(key.ToDocumentKey());
     }
 
-    private sealed class FakeProgressStore : ISyncProgressStore
+        private sealed class FakeProgressStore : ISyncProgressStore
     {
         public SyncProgress? Saved { get; private set; }
         public List<SyncProgress> Saves { get; } = [];
         public SyncProgress? ToLoad { get; set; }
         public void Initialize(string directory) { }
-        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) =>
-            Task.FromResult(ToLoad is not null && ToLoad.Matches(route, source, cutover) ? ToLoad : null);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) => LoadAsync(route, source, cutover, FiscalDocumentType.Invoice, ct);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, string docType, CancellationToken ct) =>
+            Task.FromResult(ToLoad is not null && ToLoad.Matches(route, source, cutover, docType) ? ToLoad : null);
         public Task SaveAsync(SyncProgress progress, CancellationToken ct) { Saved = progress; Saves.Add(progress); return Task.CompletedTask; }
     }
-
-    private sealed class NoopLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+private sealed class NoopLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
         public CancellationToken ApplicationStopping => CancellationToken.None;
@@ -327,3 +331,5 @@ public sealed class IncrementalSyncTests
         public void StopApplication() { }
     }
 }
+
+

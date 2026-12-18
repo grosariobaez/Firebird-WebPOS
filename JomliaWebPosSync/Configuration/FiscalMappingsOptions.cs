@@ -19,6 +19,7 @@ public sealed class FiscalMappingsOptions
     public decimal CurrencyRate { get; set; } = 1m;
     public string OperMode { get; set; } = "01";
     public int? PaymentType { get; set; }
+    public bool IgnoreFacDevuelto { get; set; } = false;
     public string[] AllowedNcfPrefixes { get; set; } = ["E31", "E32", "E44", "E45", "E46"];
 
     public bool IsCanonicalItbisRate(string key, decimal rate)

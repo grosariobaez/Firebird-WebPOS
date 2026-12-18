@@ -44,9 +44,9 @@ public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, IS
             var route = coordinator.CurrentRoute();
             var cutover = InvoiceCutover.From(webpos.Value, o);
             var source = SyncSourceIdentity.From(firebirdOptions.Value);
-            var loaded = await progressStore.LoadAsync(route, source, cutover, stoppingToken);
-            bool checkpointIncompatible = !File.Exists(Path.Combine(store.DirectoryPath, "sync-progress.json")) ? false : loaded is null;
-            state = BuildState(loaded, route, source, cutover);
+            var loaded = await progressStore.LoadAsync(route, source, cutover, FiscalDocumentType.Invoice, stoppingToken);
+            bool checkpointIncompatible = File.Exists(Path.Combine(store.DirectoryPath, "sync-progress.json")) && loaded is null;
+            state = BuildState(loaded, route, source, cutover, FiscalDocumentType.Invoice);
             await RecoverFromOutboxAsync(state, cutover, stoppingToken);
             if (checkpointIncompatible)
                 logger.LogWarning("Checkpoint incompatible or missing for current source/cutover; rebuilding from durable outbox state. No pending payloads are deleted.");
@@ -102,9 +102,9 @@ public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, IS
         }
     }
 
-    internal static State BuildState(SyncProgress? loaded, ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover)
+    internal static State BuildState(SyncProgress? loaded, ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, string docType = FiscalDocumentType.Invoice)
     {
-        var progress = loaded ?? SyncProgress.CreateInitial(route, source, cutover);
+        var progress = loaded ?? SyncProgress.CreateInitial(route, source, cutover, docType);
         return new State
         {
             Progress = progress,
@@ -116,19 +116,19 @@ public sealed class Worker(IFirebirdRepository firebird, IPayloadStore store, IS
 
     internal Task RecoverFromOutboxAsync(State state, InvoiceCutover cutover, CancellationToken ct)
     {
-        foreach (var key in store.EnumerateCompletedKeys())
+        foreach (var key in store.EnumerateCompletedDocumentKeys(state.Progress.DocType))
         {
             ct.ThrowIfCancellationRequested();
-            if (key.IdCompania != cutover.Company || key.IdFactura < cutover.InitialId) continue;
-            if (state.Completed.Add(key.IdFactura)) state.Dirty = true;
-            if (state.Retry.Remove(key.IdFactura)) state.Dirty = true;
+            if (key.IdCompania != cutover.Company || key.IdDocumento < cutover.InitialId) continue;
+            if (state.Completed.Add(key.IdDocumento)) state.Dirty = true;
+            if (state.Retry.Remove(key.IdDocumento)) state.Dirty = true;
         }
-        foreach (var key in store.EnumeratePendingKeys().OrderBy(k => k.IdFactura))
+        foreach (var key in store.EnumeratePendingDocumentKeys(state.Progress.DocType).OrderBy(k => k.IdDocumento))
         {
             ct.ThrowIfCancellationRequested();
-            if (key.IdCompania != cutover.Company || key.IdFactura < cutover.InitialId) continue;
-            if (state.Completed.Contains(key.IdFactura)) continue;
-            if (state.Retry.Add(key.IdFactura)) state.Dirty = true;
+            if (key.IdCompania != cutover.Company || key.IdDocumento < cutover.InitialId) continue;
+            if (state.Completed.Contains(key.IdDocumento)) continue;
+            if (state.Retry.Add(key.IdDocumento)) state.Dirty = true;
         }
         // Advance forward cursor past highest durably-known completed ID to avoid re-scanning completed history on checkpoint loss.
         if (state.Completed.Count > 0)

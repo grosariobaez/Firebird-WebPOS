@@ -17,6 +17,7 @@ public sealed class ConfigurationValidator(
         Require(s.MaxPayloadBytes is >= 4096 and <= 67108864, "Sync:MaxPayloadBytes 4096..67108864");
         Require(s.RetrySettings.InitialRetryDelaySeconds >= 1 && s.RetrySettings.MaxRetryDelaySeconds >= s.RetrySettings.InitialRetryDelaySeconds
             && s.RetrySettings.MaxRetryDelaySeconds <= 86400, "Sync:RetrySettings invalid");
+        Require(s.CreditNotesEnabled == false || s.Enabled, "Sync:CreditNotesEnabled requires Sync:Enabled");
         if (!s.Enabled) return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
         var f = firebird.Value; var q = sql.Value; var w = webpos.Value; var m = fiscal.Value;
         Require(s.InvoiceStart.HasValue, "Sync:InvoiceStart required (YYYY-MM-DD)");

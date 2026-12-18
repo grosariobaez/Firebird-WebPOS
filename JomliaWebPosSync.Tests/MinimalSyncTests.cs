@@ -1,4 +1,4 @@
-﻿using JomliaWebPosSync.Configuration;
+using JomliaWebPosSync.Configuration;
 using JomliaWebPosSync.Contracts;
 using JomliaWebPosSync.Diagnostics;
 using JomliaWebPosSync.Models;
@@ -276,7 +276,7 @@ public sealed class MinimalSyncTests
     [Fact]
     public void Multiline_FiscallyAmbiguousOrUnverifiable_IsRejected_NoProration()
     {
-        // Clasificación no verificable en una línea (código desconocido no vacío) -> rechazo, sin prorrateo.
+        // ClasificaciÃ³n no verificable en una lÃ­nea (cÃ³digo desconocido no vacÃ­o) -> rechazo, sin prorrateo.
         var snapshot = new InvoiceSnapshot(new InvoiceKey(1, 574),
             Header(574, "E310000000574", "00112900238", 18m, 118m, 0m),
             [
@@ -479,42 +479,39 @@ public sealed class MinimalSyncTests
         public Task<InvoiceSnapshot> ReadSnapshotAsync(InvoiceKey key, CancellationToken ct) { Reads++; return Task.FromResult(Snapshots.Dequeue()); }
     }
 
-    private sealed class FakeStore : IPayloadStore
+        private sealed class FakeStore : IPayloadStore
     {
-        private readonly Dictionary<InvoiceKey, StoredPayload> pending = [];
-        private readonly Dictionary<InvoiceKey, StoredPayload> completed = [];
+        private readonly Dictionary<DocumentKey, StoredPayload> pending = [];
+        private readonly Dictionary<DocumentKey, StoredPayload> completed = [];
         public List<StoredPayload> Saves { get; } = [];
         public string DirectoryPath => "C:\\TEST\\JomliaWebPosSync";
         public void Initialize() { }
-        public IEnumerable<InvoiceKey> EnumeratePendingKeys() => pending.Keys.ToArray();
-        public IEnumerable<InvoiceKey> EnumerateCompletedKeys() => completed.Keys.ToArray();
-        public Task<StoredPayload?> LoadAsync(InvoiceKey key, CancellationToken ct)
+        public IEnumerable<InvoiceKey> EnumeratePendingKeys() => EnumeratePendingDocumentKeys().Select(k=>new InvoiceKey(k.IdCompania,k.IdDocumento));
+        public IEnumerable<InvoiceKey> EnumerateCompletedKeys() => EnumerateCompletedDocumentKeys().Select(k=>new InvoiceKey(k.IdCompania,k.IdDocumento));
+        public IEnumerable<DocumentKey> EnumeratePendingDocumentKeys(string docType = FiscalDocumentType.Invoice) => pending.Keys.Where(k=>k.DocType==docType).OrderBy(k=>k.IdDocumento).ToArray();
+        public IEnumerable<DocumentKey> EnumerateCompletedDocumentKeys(string docType = FiscalDocumentType.Invoice) => completed.Keys.Where(k=>k.DocType==docType).OrderBy(k=>k.IdDocumento).ToArray();
+        public Task<StoredPayload?> LoadAsync(InvoiceKey key, CancellationToken ct) => LoadAsync(key.ToDocumentKey(), ct);
+        public Task<StoredPayload?> LoadAsync(DocumentKey key, CancellationToken ct)
         {
             if (pending.TryGetValue(key, out var p)) return Task.FromResult<StoredPayload?>(p);
             if (completed.TryGetValue(key, out var c)) return Task.FromResult<StoredPayload?>(c);
             return Task.FromResult<StoredPayload?>(null);
         }
-        public Task<StoredPayload> SaveIfAbsentAsync(StoredPayload payload, CancellationToken ct) { Saves.Add(payload); if (!completed.ContainsKey(payload.Key)) pending[payload.Key] = payload; return Task.FromResult(pending.TryGetValue(payload.Key, out var p) ? p : completed[payload.Key]); }
-        public Task MarkCompletedAsync(InvoiceKey key, CancellationToken ct)
-        {
-            if (pending.Remove(key, out var p)) completed[key] = p;
-            else if (!completed.ContainsKey(key) && pending.TryGetValue(key, out var pp)) completed[key] = pp;
-            return Task.CompletedTask;
-        }
-        public void Seed(StoredPayload payload) => pending[payload.Key] = payload;
-        public void SeedCompleted(StoredPayload payload) => completed[payload.Key] = payload;
-        public bool IsCompleted(InvoiceKey key) => completed.ContainsKey(key);
-        public bool IsPending(InvoiceKey key) => pending.ContainsKey(key);
+        public Task<StoredPayload> SaveIfAbsentAsync(StoredPayload payload, CancellationToken ct) { Saves.Add(payload); var dk=payload.DocumentKey; if (!completed.ContainsKey(dk)) pending[dk] = payload; return Task.FromResult(pending.TryGetValue(dk, out var p) ? p : completed[dk]); }
+        public Task MarkCompletedAsync(InvoiceKey key, CancellationToken ct) => MarkCompletedAsync(key.ToDocumentKey(), ct);
+        public Task MarkCompletedAsync(DocumentKey key, CancellationToken ct) { if (pending.Remove(key, out var p)) completed[key] = p; return Task.CompletedTask; }
+        public void Seed(StoredPayload payload) => pending[payload.DocumentKey] = payload;
     }
 
     private sealed class FakeProgressStore : ISyncProgressStore
     {
         public SyncProgress? Saved { get; private set; }
         public List<SyncProgress> Saves { get; } = [];
-        public SyncProgress? ToLoad { get; set; }
         public void Initialize(string directory) { }
-        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) =>
-            Task.FromResult(ToLoad is not null && ToLoad.Matches(route, source, cutover) ? ToLoad : null);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct) => LoadAsync(route, source, cutover, FiscalDocumentType.Invoice, ct);
+        public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, string docType, CancellationToken ct) => Task.FromResult<SyncProgress?>(null);
         public Task SaveAsync(SyncProgress progress, CancellationToken ct) { Saved = progress; Saves.Add(progress); return Task.CompletedTask; }
     }
 }
+
+

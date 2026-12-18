@@ -20,7 +20,11 @@ public interface IPayloadStore
     string DirectoryPath { get; }
     IEnumerable<InvoiceKey> EnumeratePendingKeys();
     IEnumerable<InvoiceKey> EnumerateCompletedKeys();
+    IEnumerable<DocumentKey> EnumeratePendingDocumentKeys(string docType = FiscalDocumentType.Invoice);
+    IEnumerable<DocumentKey> EnumerateCompletedDocumentKeys(string docType = FiscalDocumentType.Invoice);
     Task<StoredPayload?> LoadAsync(InvoiceKey key, CancellationToken ct);
+    Task<StoredPayload?> LoadAsync(DocumentKey key, CancellationToken ct);
     Task<StoredPayload> SaveIfAbsentAsync(StoredPayload payload, CancellationToken ct);
     Task MarkCompletedAsync(InvoiceKey key, CancellationToken ct);
+    Task MarkCompletedAsync(DocumentKey key, CancellationToken ct);
 }

@@ -3,6 +3,7 @@ namespace JomliaWebPosSync.Configuration;
 public sealed class SyncOptions
 {
     public bool Enabled { get; set; }
+    public bool CreditNotesEnabled { get; set; }
     public DateTime? InvoiceStart { get; set; }
     public int PollIntervalSeconds { get; set; } = 3;
     public int BatchSize { get; set; } = 10;

@@ -20,11 +20,19 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
         directory = Path.GetFullPath(dir);
     }
 
-    private string FilePath => Path.Combine(directory ?? throw new InvalidOperationException("Progress store not initialized"), "sync-progress.json");
-
-    public async Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct)
+    private string FilePath(string docType = FiscalDocumentType.Invoice)
     {
-        string path = FilePath;
+        var dir = directory ?? throw new InvalidOperationException("Progress store not initialized");
+        return Path.Combine(dir, string.Equals(docType, FiscalDocumentType.CreditNote, StringComparison.OrdinalIgnoreCase)
+            ? "sync-progress-C.json" : "sync-progress.json");
+    }
+
+    public Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, CancellationToken ct)
+        => LoadAsync(route, source, cutover, FiscalDocumentType.Invoice, ct);
+
+    public async Task<SyncProgress?> LoadAsync(ImportRoute route, SyncSourceIdentity source, InvoiceCutover cutover, string docType, CancellationToken ct)
+    {
+        string path = FilePath(docType);
         FileStream file;
         try
         {
@@ -40,8 +48,8 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
                 using var reader = new StreamReader(file, Utf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 string text = await reader.ReadToEndAsync(ct);
                 var progress = JsonSerializer.Deserialize<SyncProgress>(text, InvoiceJsonSerializer.Options);
-                if (progress is null || !progress.Matches(route, source, cutover)) return null;
-                return Normalize(progress, cutover.InitialId);
+                if (progress is null || !progress.Matches(route, source, cutover, docType)) return null;
+                return Normalize(progress, cutover.InitialId, docType);
             }
         }
         catch { return null; }
@@ -49,7 +57,7 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
 
     public async Task SaveAsync(SyncProgress progress, CancellationToken ct)
     {
-        string destination = FilePath;
+        string destination = FilePath(progress.DocType);
         string temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -70,12 +78,12 @@ public sealed class SyncProgressStore(PayloadDirectorySecurity security) : ISync
         }
     }
 
-    private static SyncProgress Normalize(SyncProgress p, int initialId)
+    private static SyncProgress Normalize(SyncProgress p, int initialId, string docType)
     {
         int next = Math.Max(p.NextForwardId, initialId);
         int rec = Math.Clamp(p.ReconcileCursorId, initialId, next);
         var completed = (p.CompletedIds ?? []).Distinct().Where(i => i >= initialId).OrderBy(i => i).ToArray();
         var retry = (p.RetryIds ?? []).Distinct().Where(i => i >= initialId).Except(completed).OrderBy(i => i).ToArray();
-        return p with { NextForwardId = next, ReconcileCursorId = rec, CompletedIds = completed, RetryIds = retry };
+        return p with { Version = SyncProgress.CurrentVersion, DocType = string.Equals(docType, FiscalDocumentType.CreditNote, StringComparison.OrdinalIgnoreCase) ? FiscalDocumentType.CreditNote : FiscalDocumentType.Invoice, NextForwardId = next, ReconcileCursorId = rec, CompletedIds = completed, RetryIds = retry };
     }
 }
